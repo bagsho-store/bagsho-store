@@ -141,12 +141,12 @@ export default function Page() {
         {view === 'home' && <>
           <section className="hero">
             <div><h1>أناقتك تبدأ من <em>bagsho</em></h1>
-              <p>حقائب وعطور وساعات مختارة بعناية، بأسعار واضحة تشمل التوصيل للمحافظات المشمولة بخدمة التوصيل، والدفع عند الاستلام.</p></div>
+              <p>حقائب وعطور وساعات مختارة بعناية، بأسعار واضحة تشمل التوصيل لدمشق وريفها والشحن لباقي المحافظات المشمولة، والدفع عند الاستلام.</p></div>
             <img src={asset("/images/bagsho-logo-square.jpg")} alt="bagsho" />
           </section>
           <section className="features">
             <div className="feature">الدفع عند الاستلام<small>ادفع نقدًا عند وصول طلبك، أو عبر شام كاش.</small></div>
-            <div className="feature">السعر شامل التوصيل<small>للمحافظات المشمولة بخدمة التوصيل، دون رسوم إضافية عند إتمام الطلب.</small></div>
+            <div className="feature">السعر شامل التوصيل<small>لدمشق وريفها والشحن لباقي المحافظات المشمولة، دون رسوم إضافية عند إتمام الطلب.</small></div>
             <div className="feature">تأكيد واتساب قبل الشحن<small>نؤكد كل طلب معك قبل تجهيزه وشحنه.</small></div>
           </section>
           <h2 className="section">{query ? `نتائج «${query}»` : category === 'الكل' ? <>منتجات <em>bagsho</em></> : category}</h2>
@@ -216,7 +216,7 @@ export default function Page() {
                 </div>
               </div>
             ))}
-            <div className="notice">التوصيل مشمول بالسعر للمحافظات المشمولة بخدمة التوصيل، ولا تُضاف رسوم توصيل عند إتمام الطلب.</div>
+            <div className="notice">التوصيل مشمول بالسعر لدمشق وريفها والشحن لباقي المحافظات المشمولة، ولا تُضاف رسوم توصيل عند إتمام الطلب.</div>
             <div className="total"><span>الإجمالي</span><span>{fmt(cartTotal)}</span></div>
             <button className="btn" style={{ width: '100%' }} onClick={() => setSheet('checkout')}>إتمام الطلب</button>
           </>}
