@@ -28,7 +28,7 @@ export default function Page() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (window.location.hash === '#admin') setView('admin');
+    if (window.location.hash === '#admin' || window.location.hash.includes('type=recovery')) setView('admin');
     setProducts(load(LS.products, seedProducts));
     setOrders(load(LS.orders, [] as Order[]));
     setSettings({ ...seedSettings, ...load(LS.settings, seedSettings) });
@@ -390,6 +390,17 @@ function Admin({ products, orders, settings, onProducts, onOrders, onSettings, o
   const [msg, setMsg] = useState('');
   const [draft, setDraft] = useState<Product | null>(null);
   const [localSettings, setLocalSettings] = useState(settings);
+  const [recovery] = useState(() => typeof window !== 'undefined' && window.location.hash.includes('type=recovery'));
+  const [newPassword, setNewPassword] = useState('');
+  async function resetPassword(e: React.FormEvent) {
+    e.preventDefault(); setMsg('');
+    const sb = getSupabase(); if (!sb) return;
+    const { error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) { setMsg('تعذر تعيين كلمة المرور، اطلب رابط استرداد جديدًا.'); return; }
+    window.history.replaceState(null, '', window.location.pathname + '#admin');
+    setMsg('عُيّنت كلمة المرور الجديدة. سجّل دخولك بها الآن.');
+    await sb.auth.signOut();
+  }
 
   async function login(e: React.FormEvent) {
     e.preventDefault(); setMsg('');
@@ -405,7 +416,12 @@ function Admin({ products, orders, settings, onProducts, onOrders, onSettings, o
   if (!authed) return (
     <div className="admin"><div className="panel" style={{ maxWidth: 440, margin: '8vh auto' }}>
       <h1>لوحة تحكم bagsho</h1>
-      <p>{supabaseConfigured ? 'سجّل دخولك بحساب المدير في Supabase.' : 'الوضع التجريبي المحلي: كلمة المرور الافتراضية bagsho-admin (غيّرها عند ربط Supabase، انظر README).'}</p>
+      <p>{recovery ? 'عيّن كلمة مرور جديدة للوحة التحكم.' : supabaseConfigured ? 'سجّل دخولك بحساب المدير.' : 'الوضع التجريبي المحلي.'}</p>
+      {recovery && <form onSubmit={resetPassword}>
+        <div className="field"><label>كلمة المرور الجديدة</label><input type="password" required minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
+        {msg && <p className="error">{msg}</p>}
+        <button className="btn" style={{ width: '100%' }}>تعيين كلمة المرور</button>
+      </form>}
       <form onSubmit={login}>
         {supabaseConfigured && <div className="field"><label>البريد الإلكتروني</label><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>}
         <div className="field"><label>كلمة المرور</label><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
