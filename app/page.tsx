@@ -28,6 +28,7 @@ export default function Page() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    if (window.location.hash === '#admin') setView('admin');
     setProducts(load(LS.products, seedProducts));
     setOrders(load(LS.orders, [] as Order[]));
     setSettings({ ...seedSettings, ...load(LS.settings, seedSettings) });
@@ -171,7 +172,6 @@ export default function Page() {
           <button className="link" onClick={() => setView('custom')}>طلب خاص</button>
           <button className="link" onClick={() => setView('about')}>من نحن</button>
           <button className="link" onClick={() => setView('returns')}>سياسة الاسترجاع والتبديل</button>
-          <button className="link" onClick={() => setView('admin')}>لوحة تحكم المتجر</button>
         </div>
         <div><h4>تواصل معنا</h4>
           <a href={waLink(settings.whatsappIntro)} target="_blank" rel="noreferrer">واتساب المتجر</a><br />
