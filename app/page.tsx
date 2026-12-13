@@ -88,7 +88,7 @@ export default function Page() {
   const waLink = (text: string) => `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(text)}`;
   const productWa = (p: Product) => {
     const img = p.image.startsWith('http') || p.image.startsWith('data:') ? p.image : (typeof window !== 'undefined' ? window.location.origin : '') + asset(p.image);
-    return waLink(`مرحبًا bagsho، أنا مهتم بهذا المنتج:\n${p.name}\nالسعر: ${fmt(p.price)} شامل التوصيل للمحافظات المشمولة.\nصورة المنتج: ${img}\nممكن تفاصيل الطلب؟`);
+    return waLink(`مرحبًا bagsho، أنا مهتم بهذا المنتج:\n${p.name}\nالسعر: ${fmt(p.price)} شامل التوصيل لدمشق وريفها والشحن لباقي المحافظات المشمولة.\nصورة المنتج: ${img}\nممكن تفاصيل الطلب؟`);
   };
 
   async function submitOrder(order: Order) {
@@ -164,7 +164,7 @@ export default function Page() {
                     <h3 onClick={() => setSelected(p)}>{p.name}</h3>
                     <div className="prices"><span className="price">{fmt(p.price)}</span>
                       {p.compareAt && p.compareAt > p.price && <><span className="compare">{fmt(p.compareAt)}</span><span className="disc">خصم {discount(p)}%</span></>}</div>
-                    <span className="stock">{p.stock > 0 ? 'متوفر' : 'نفدت الكمية'} — شامل التوصيل للمحافظات المشمولة</span>
+                    <span className="stock">{p.stock > 0 ? 'متوفر' : 'نفدت الكمية'} — شامل التوصيل لدمشق وريفها والشحن لباقي المحافظات المشمولة</span>
                     <div className="actions">
                       <button className="btn" disabled={p.stock <= 0} onClick={() => { addToCart(p.id); setSheet('cart'); }}>أضف للسلة</button>
                       <a className="wa-btn" href={productWa(p)} target="_blank" rel="noreferrer">واتساب</a>
@@ -187,7 +187,7 @@ export default function Page() {
       </main>
 
       <footer><div className="wrap"><div className="cols">
-        <div><h4>bagsho — باغشو</h4><p>حقائب وعطور وساعات، السعر شامل التوصيل للمحافظات المشمولة بخدمة التوصيل.</p></div>
+        <div><h4>bagsho — باغشو</h4><p>حقائب وعطور وساعات، السعر شامل التوصيل لدمشق وريفها والشحن لباقي المحافظات المشمولة.</p></div>
         <div><h4>معلومات</h4>
           <button className="link" onClick={() => setView('custom')}>طلب خاص</button>
           <button className="link" onClick={() => setView('about')}>من نحن</button>
@@ -391,7 +391,7 @@ function Checkout({ settings, total, items, onClose, onSubmit }: {
         <div className="field"><label>صورة إثبات التحويل</label><input type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} /></div>
         <div className="field"><label>أو رقم عملية التحويل</label><input value={form.proofRef} onChange={(e) => set('proofRef', e.target.value)} /></div>
       </>}
-      <div className="notice">السعر شامل التوصيل للمحافظات المشمولة بخدمة التوصيل. إن كانت محافظتك غير مشمولة حاليًا سنخبرك عند تأكيد الطلب عبر واتساب قبل أي دفع أو شحن.</div>
+      <div className="notice">السعر شامل التوصيل لدمشق وريفها والشحن لباقي المحافظات المشمولة. إن كانت محافظتك غير مشمولة حاليًا سنخبرك عند تأكيد الطلب عبر واتساب قبل أي دفع أو شحن.</div>
       {error && <p className="error">{error}</p>}
       <div className="total"><span>الإجمالي</span><span>{fmt(total)}</span></div>
       <button className="btn" style={{ width: '100%' }} disabled={busy}>{busy ? 'جارٍ إرسال الطلب…' : 'تأكيد الطلب'}</button>
