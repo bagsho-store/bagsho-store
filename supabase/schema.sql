@@ -84,3 +84,9 @@ on conflict (id) do nothing;
 -- create policy "admin write product images" on storage.objects for all using (bucket_id = 'product-images' and public.is_admin()) with check (bucket_id = 'product-images' and public.is_admin());
 -- create policy "anyone uploads proof" on storage.objects for insert with check (bucket_id = 'payment-proofs');
 -- create policy "admin reads proofs" on storage.objects for select using (bucket_id = 'payment-proofs' and public.is_admin());
+
+-- صلاحيات الجداول (RLS وحده لا يكفي)
+grant select on public.products, public.settings to anon;
+grant insert on public.orders to anon;
+grant select, insert, update, delete on public.products, public.orders, public.settings to authenticated;
+grant select on public.admins to authenticated;
