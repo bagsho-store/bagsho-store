@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { asset, BASE_PATH, CATEGORIES, GOVERNORATES, discount, fmt, seedProducts, seedSettings, type Order, type Product, type Settings } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 
@@ -46,6 +46,26 @@ export default function Page() {
     }
   }, []);
   useEffect(() => { if (ready) save(LS.cart, cart); }, [cart, ready]);
+  const navReady = useRef(false);
+  const popping = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const state = { view, sheet, selectedId: selected?.id ?? null };
+    if (!navReady.current) { navReady.current = true; window.history.replaceState(state, ''); return; }
+    if (popping.current) { popping.current = false; return; }
+    window.history.pushState(state, '');
+  }, [view, sheet, selected, ready]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const st = e.state as { view?: View; sheet?: typeof sheet; selectedId?: string | null } | null;
+      popping.current = true;
+      setSheet(st?.sheet ?? 'none');
+      setView(st?.view ?? 'home');
+      setSelected(st?.selectedId ? products.find((p) => p.id === st.selectedId) ?? null : null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [products]);
 
   const persistProducts = (next: Product[]) => { setProducts(next); save(LS.products, next); };
   const persistOrders = (next: Order[]) => { setOrders(next); save(LS.orders, next); };
