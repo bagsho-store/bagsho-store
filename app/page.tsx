@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIES, GOVERNORATES, discount, fmt, seedProducts, seedSettings, type Order, type Product, type Settings } from '@/lib/store';
+import { asset, BASE_PATH, CATEGORIES, GOVERNORATES, discount, fmt, seedProducts, seedSettings, type Order, type Product, type Settings } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 
 type View = 'home' | 'about' | 'returns' | 'admin';
@@ -33,7 +33,7 @@ export default function Page() {
     setSettings({ ...seedSettings, ...load(LS.settings, seedSettings) });
     setCart(load(LS.cart, [] as CartLine[]));
     setReady(true);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register(BASE_PATH + '/sw.js').catch(() => {});
     const sb = getSupabase();
     if (sb) {
       sb.from('products').select('*').eq('active', true).order('created_at').then(({ data }) => {
@@ -94,7 +94,7 @@ export default function Page() {
       <header><div className="wrap">
         <div className="header-in">
           <a className="logo" href="#" onClick={(e) => { e.preventDefault(); setView('home'); }}>
-            <img src="/images/bagsho-logo-icon.jpg" alt="شعار bagsho" />
+            <img src={asset("/images/bagsho-logo-icon.jpg")} alt="شعار bagsho" />
             <span>bagsho<small>باغشو</small></span>
           </a>
           <label className="search"><span>⌕</span>
@@ -114,7 +114,7 @@ export default function Page() {
           <section className="hero">
             <div><h1>أناقتك تبدأ من <em>bagsho</em></h1>
               <p>حقائب وعطور وساعات مختارة بعناية، بأسعار واضحة تشمل التوصيل للمحافظات المشمولة بخدمة التوصيل، والدفع عند الاستلام.</p></div>
-            <img src="/images/bagsho-logo-square.jpg" alt="bagsho" />
+            <img src={asset("/images/bagsho-logo-square.jpg")} alt="bagsho" />
           </section>
           <section className="features">
             <div className="feature">الدفع عند الاستلام<small>ادفع نقدًا عند وصول طلبك، أو عبر شام كاش.</small></div>
@@ -127,7 +127,7 @@ export default function Page() {
               {visible.map((p) => (
                 <article className="card" key={p.id}>
                   <div className="img" onClick={() => setSelected(p)}>
-                    <img src={p.image} alt={p.name} loading="lazy" />
+                    <img src={asset(p.image)} alt={p.name} loading="lazy" />
                     {discount(p) > 0 && <span className="disc-tag">خصم {discount(p)}%</span>}
                     {settings.priceOverImage && <span className="price-tag">{fmt(p.price)}</span>}
                     {p.placeholder && <span className="soon">صورة المنتج الحقيقية قريبًا</span>}
@@ -172,7 +172,7 @@ export default function Page() {
           {cartDetailed.length === 0 ? <div className="empty">سلتك فارغة.</div> : <>
             {cartDetailed.map(({ line, product }) => (
               <div className="cart-line" key={line.id}>
-                <img src={product.image} alt="" />
+                <img src={asset(product.image)} alt="" />
                 <div style={{ flex: 1 }}><strong>{product.name}</strong><div className="price">{fmt(product.price * line.qty)}</div></div>
                 <div className="qty">
                   <button onClick={() => setCart(cart.map((l) => l.id === line.id ? { ...l, qty: l.qty + 1 } : l))}>+</button>
@@ -219,7 +219,7 @@ function ProductSheet({ p, onClose, onAdd, wa }: { p: Product; onClose: () => vo
   const imgs = p.images?.length ? p.images : [p.image];
   const [img, setImg] = useState(imgs[0]);
   return <Sheet title={p.category} onClose={onClose}>
-    <img className="pimg" src={img} alt={p.name} />
+    <img className="pimg" src={asset(img)} alt={p.name} />
     {imgs.length > 1 && <div className="thumbs">{imgs.map((i) => <img key={i} src={i} alt="" className={i === img ? 'on' : ''} onClick={() => setImg(i)} />)}</div>}
     {p.placeholder && <div className="notice" style={{ marginTop: 12 }}>صورة المنتج الحقيقية قيد التجهيز، تواصل واتساب لرؤية المنتج قبل الطلب.</div>}
     <h2 style={{ marginTop: 16 }}>{p.name}</h2>
