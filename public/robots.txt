@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://bagsho.dpdns.org/sitemap.xml
