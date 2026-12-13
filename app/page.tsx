@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { asset, BASE_PATH, CATEGORIES, GOVERNORATES, discount, fmt, seedProducts, seedSettings, type Order, type Product, type Settings } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 
-type View = 'home' | 'about' | 'returns' | 'admin';
-type CartLine = { id: string; qty: number };
+type View = 'home' | 'about' | 'returns' | 'admin' | 'custom';
+type CartLine = { key: string; id: string; qty: number; giftWrap?: boolean; customName?: string; customNote?: string };
 const LS = { products: 'bagsho-products', orders: 'bagsho-orders', settings: 'bagsho-settings', cart: 'bagsho-cart' };
 const statusAr: Record<Order['status'], string> = { new: 'جديد', confirmed: 'مؤكد', preparing: 'قيد التجهيز', shipped: 'تم الشحن', delivered: 'تم التسليم', cancelled: 'ملغي' };
 const payAr: Record<Order['paymentStatus'], string> = { unpaid: 'غير مدفوع', pending_review: 'بانتظار مراجعة الإثبات', paid: 'مدفوع' };
@@ -40,7 +40,7 @@ export default function Page() {
         if (data && data.length) setProducts(data.map(mapProduct));
       });
       sb.from('settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => {
-        if (data) setSettings((s) => ({ ...s, whatsapp: data.whatsapp ?? s.whatsapp, instagram: data.instagram ?? s.instagram, shamCashAccount: data.sham_cash_account ?? '', announcement: data.announcement ?? s.announcement, priceOverImage: data.price_over_image ?? s.priceOverImage, about: data.about ?? s.about, returns: data.returns_policy ?? s.returns }));
+        if (data) setSettings((s) => ({ ...s, whatsapp: data.whatsapp ?? s.whatsapp, instagram: data.instagram ?? s.instagram, shamCashAccount: data.sham_cash_account ?? '', announcement: data.announcement ?? s.announcement, priceOverImage: data.price_over_image ?? s.priceOverImage, about: data.about ?? s.about, returns: data.returns_policy ?? s.returns, giftWrapFee: data.gift_wrap_fee ?? s.giftWrapFee, customNameFee: data.custom_name_fee ?? s.customNameFee, blockedPhones: data.blocked_phones ?? s.blockedPhones, whatsappIntro: data.whatsapp_intro ?? s.whatsappIntro }));
       });
     }
   }, []);
@@ -53,16 +53,22 @@ export default function Page() {
   const visible = useMemo(() => products.filter((p) => p.active)
     .filter((p) => category === 'الكل' || p.category === category)
     .filter((p) => !query.trim() || (p.name + ' ' + p.category).includes(query.trim())), [products, category, query]);
-  const cartDetailed = cart.map((l) => ({ line: l, product: products.find((p) => p.id === l.id)! })).filter((x) => x.product);
+  const cartDetailed = cart.map((l) => ({ line: l, product: products.find((p) => p.id === l.id) ?? (l.id === 'custom-request' ? { id: 'custom-request', name: 'طلب خاص', category: 'طلب خاص', price: 0, stock: 99, image: '/images/bagsho-logo-icon.jpg', description: '', active: true } as Product : undefined) })).filter((x) => x.product) as { line: CartLine; product: Product }[];
   const cartCount = cart.reduce((a, l) => a + l.qty, 0);
-  const cartTotal = cartDetailed.reduce((a, x) => a + x.product.price * x.line.qty, 0);
+  const lineExtra = (l: CartLine) => (l.giftWrap ? settings.giftWrapFee : 0) + (l.customName?.trim() ? settings.customNameFee : 0);
+  const lineOptions = (l: CartLine) => [l.giftWrap ? 'تغليف هدية' : '', l.customName?.trim() ? `اسم مخصص: ${l.customName.trim()}` : '', l.customNote?.trim() ? `طلب خاص: ${l.customNote.trim()}` : ''].filter(Boolean).join(' — ');
+  const cartTotal = cartDetailed.reduce((a, x) => a + (x.product.price + lineExtra(x.line)) * x.line.qty, 0);
 
-  const addToCart = (id: string) => setCart((c) => {
-    const found = c.find((l) => l.id === id);
-    return found ? c.map((l) => (l.id === id ? { ...l, qty: l.qty + 1 } : l)) : [...c, { id, qty: 1 }];
+  const addToCart = (id: string, opts?: { giftWrap?: boolean; customName?: string; customNote?: string }) => setCart((c) => {
+    const key = id + '|' + (opts?.giftWrap ? 'gift' : '') + '|' + (opts?.customName?.trim() ?? '') + '|' + (opts?.customNote?.trim() ?? '');
+    const found = c.find((l) => (l.key ?? l.id) === key);
+    return found ? c.map((l) => ((l.key ?? l.id) === key ? { ...l, qty: l.qty + 1 } : l)) : [...c, { key, id, qty: 1, ...opts }];
   });
   const waLink = (text: string) => `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(text)}`;
-  const productWa = (p: Product) => waLink(`مرحبًا bagsho، أنا مهتم بـ ${p.name} بسعر ${fmt(p.price)} شامل التوصيل للمحافظات المشمولة. ممكن تفاصيل الطلب؟`);
+  const productWa = (p: Product) => {
+    const img = p.image.startsWith('http') || p.image.startsWith('data:') ? p.image : (typeof window !== 'undefined' ? window.location.origin : '') + asset(p.image);
+    return waLink(`مرحبًا bagsho، أنا مهتم بهذا المنتج:\n${p.name}\nالسعر: ${fmt(p.price)} شامل التوصيل للمحافظات المشمولة.\nصورة المنتج: ${img}\nممكن تفاصيل الطلب؟`);
+  };
 
   async function submitOrder(order: Order) {
     const sb = getSupabase();
@@ -104,6 +110,7 @@ export default function Page() {
         </div>
         <nav className="cats">
           {CATEGORIES.map((c) => <button key={c} className={category === c && view === 'home' ? 'on' : ''} onClick={() => { setCategory(c); setView('home'); }}>{c}</button>)}
+          <button className={view === 'custom' ? 'on' : ''} onClick={() => setView('custom')}>طلب خاص</button>
           <button onClick={() => setView('about')}>من نحن</button>
           <button onClick={() => setView('returns')}>الاسترجاع والتبديل</button>
         </nav>
@@ -146,7 +153,14 @@ export default function Page() {
               ))}
             </section>
           )}
+          <section className="features" style={{ marginTop: 28 }}>
+            <div className="feature">طلب خاص<small>تغليف هدية، اسم مخصص على عطر، بطاقة إهداء أو أي تفصيل ببالك.</small></div>
+            <div className="feature">كيف بيشتغل؟<small>عبّي قسم الطلب الخاص وضيفه لسلتك، وبيوصلنا مع طلبك.</small></div>
+            <button className="btn" onClick={() => setView('custom')}>اطلب طلبًا خاصًا</button>
+          </section>
         </>}
+        {view === 'custom' && <CustomRequest products={products.filter((p) => p.active)} settings={settings} waLink={waLink}
+          onAdd={(id, opts) => { addToCart(id, opts); setSheet('cart'); }} />}
         {view === 'about' && <><h2 className="section">من <em>نحن</em></h2><div className="page-text">{settings.about}</div></>}
         {view === 'returns' && <><h2 className="section">سياسة <em>الاسترجاع والتبديل</em></h2><div className="page-text">{settings.returns}</div></>}
       </main>
@@ -154,30 +168,31 @@ export default function Page() {
       <footer><div className="wrap"><div className="cols">
         <div><h4>bagsho — باغشو</h4><p>حقائب وعطور وساعات، السعر شامل التوصيل للمحافظات المشمولة بخدمة التوصيل.</p></div>
         <div><h4>معلومات</h4>
+          <button className="link" onClick={() => setView('custom')}>طلب خاص</button>
           <button className="link" onClick={() => setView('about')}>من نحن</button>
           <button className="link" onClick={() => setView('returns')}>سياسة الاسترجاع والتبديل</button>
           <button className="link" onClick={() => setView('admin')}>لوحة تحكم المتجر</button>
         </div>
         <div><h4>تواصل معنا</h4>
-          <a href={waLink('مرحبًا bagsho، عندي استفسار عن منتج.')} target="_blank" rel="noreferrer">واتساب المتجر</a><br />
+          <a href={waLink(settings.whatsappIntro)} target="_blank" rel="noreferrer">واتساب المتجر</a><br />
           <a href={`https://instagram.com/${settings.instagram}`} target="_blank" rel="noreferrer">إنستغرام @{settings.instagram}</a>
         </div>
       </div></div></footer>
-      <a className="wa-float" href={waLink('مرحبًا bagsho، عندي استفسار.')} target="_blank" rel="noreferrer">واتساب</a>
+      <a className="wa-float" href={waLink(settings.whatsappIntro)} target="_blank" rel="noreferrer">واتساب</a>
 
-      {selected && <ProductSheet p={selected} onClose={() => setSelected(null)}
-        onAdd={() => { addToCart(selected.id); setSelected(null); setSheet('cart'); }} wa={productWa(selected)} />}
+      {selected && <ProductSheet p={selected} settings={settings} onClose={() => setSelected(null)}
+        onAdd={(opts) => { addToCart(selected.id, opts); setSelected(null); setSheet('cart'); }} wa={productWa(selected)} />}
       {sheet === 'cart' && (
         <Sheet title="سلة التسوق" onClose={() => setSheet('none')}>
           {cartDetailed.length === 0 ? <div className="empty">سلتك فارغة.</div> : <>
             {cartDetailed.map(({ line, product }) => (
-              <div className="cart-line" key={line.id}>
+              <div className="cart-line" key={line.key ?? line.id}>
                 <img src={asset(product.image)} alt="" />
-                <div style={{ flex: 1 }}><strong>{product.name}</strong><div className="price">{fmt(product.price * line.qty)}</div></div>
+                <div style={{ flex: 1 }}><strong>{product.name}</strong>{lineOptions(line) && <div className="stock">{lineOptions(line)}</div>}<div className="price">{fmt((product.price + lineExtra(line)) * line.qty)}</div></div>
                 <div className="qty">
-                  <button onClick={() => setCart(cart.map((l) => l.id === line.id ? { ...l, qty: l.qty + 1 } : l))}>+</button>
+                  <button onClick={() => setCart(cart.map((l) => (l.key ?? l.id) === (line.key ?? line.id) ? { ...l, qty: l.qty + 1 } : l))}>+</button>
                   <span>{line.qty}</span>
-                  <button onClick={() => setCart(cart.map((l) => l.id === line.id ? { ...l, qty: l.qty - 1 } : l).filter((l) => l.qty > 0))}>−</button>
+                  <button onClick={() => setCart(cart.map((l) => (l.key ?? l.id) === (line.key ?? line.id) ? { ...l, qty: l.qty - 1 } : l).filter((l) => l.qty > 0))}>−</button>
                 </div>
               </div>
             ))}
@@ -189,7 +204,7 @@ export default function Page() {
       )}
       {sheet === 'checkout' && (
         <Checkout settings={settings} total={cartTotal}
-          items={cartDetailed.map(({ line, product }) => ({ productId: product.id, name: product.name, price: product.price, qty: line.qty }))}
+          items={cartDetailed.map(({ line, product }) => ({ productId: product.id, name: product.name, price: product.price, qty: line.qty, options: lineOptions(line) || undefined, extra: lineExtra(line) || undefined }))}
           onClose={() => setSheet('cart')} onSubmit={submitOrder} />
       )}
       {sheet === 'done' && lastOrder && (
@@ -205,6 +220,58 @@ export default function Page() {
   );
 }
 
+function CustomRequest({ products, settings, waLink, onAdd }: {
+  products: Product[]; settings: Settings; waLink: (t: string) => string;
+  onAdd: (id: string, opts: { giftWrap?: boolean; customName?: string; customNote?: string }) => void;
+}) {
+  const [type, setType] = useState('تغليف هدية');
+  const [productId, setProductId] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [details, setDetails] = useState('');
+  const [error, setError] = useState('');
+  const [photo, setPhoto] = useState<{ name: string; dataUrl: string } | null>(null);
+  const fee = (type === 'تغليف هدية' ? settings.giftWrapFee : 0) + (customName.trim() ? settings.customNameFee : 0);
+  return <>
+    <h2 className="section">طلب <em>خاص</em></h2>
+    <div className="page-text" style={{ maxWidth: 720 }}>
+      <p style={{ lineHeight: 1.9 }}>هالقسم لطلبك الخاص لحاله: تغليف هدية، اسم مخصص على قارورة عطر أو منتج، بطاقة إهداء، أو أي تفصيل ثاني ببالك. اختر المنتج المرتبط إن وجد، واكتب التفاصيل، وضيف الطلب لسلتك حتى يوصلنا مع طلبك ونؤكده معك واتساب قبل التنفيذ والشحن.</p>
+      <div className="field"><label>نوع الطلب الخاص</label>
+        <select value={type} onChange={(e) => setType(e.target.value)}>
+          <option>تغليف هدية</option><option>اسم مخصص</option><option>بطاقة إهداء</option><option>طلب آخر</option>
+        </select></div>
+      <div className="field"><label>المنتج المرتبط (اختياري)</label>
+        <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+          <option value="">بدون منتج محدد</option>
+          {products.map((p) => <option key={p.id} value={p.id}>{p.name} — {fmt(p.price)}</option>)}
+        </select></div>
+      <div className="field"><label>الاسم المخصص{settings.customNameFee > 0 ? ` (+${fmt(settings.customNameFee)})` : ''}</label>
+        <input value={customName} maxLength={40} placeholder="مثال: اسم على قارورة العطر" onChange={(e) => setCustomName(e.target.value)} /></div>
+      <div className="field"><label>تفاصيل طلبك الخاص</label>
+        <textarea rows={4} maxLength={500} value={details} placeholder="لون التغليف، نص بطاقة الإهداء، مكان الاسم، أي تفصيل آخر…" onChange={(e) => setDetails(e.target.value)} /></div>
+      <div className="field"><label>صورة المنتج أو مثال لطلبك (اختياري)</label>
+        <input type="file" accept="image/*" onChange={async (e) => {
+          const f = e.target.files?.[0]; if (!f) return;
+          if (f.size > 2_500_000) { setError('حجم الصورة كبير، اختر صورة أصغر من 2.5MB.'); return; }
+          const dataUrl = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(f); });
+          setPhoto({ name: f.name, dataUrl }); setError('');
+        }} />
+        {photo && <><img src={photo.dataUrl} alt="صورة الطلب الخاص" style={{ maxWidth: 220, borderRadius: 12, marginTop: 10 }} />
+        <p className="stock">أرسل هالصورة نفسها واتساب بالزر تحت حتى توصلنا مع طلبك.</p></>}
+      </div>
+      <a className="wa-btn" style={{ display: 'inline-block', marginBottom: 14 }} target="_blank" rel="noreferrer"
+        href={waLink(`${settings.whatsappIntro}\n\nعندي طلب خاص: ${type}${customName.trim() ? ` — اسم مخصص: ${customName.trim()}` : ''}${details.trim() ? `\nالتفاصيل: ${details.trim()}` : ''}${photo ? '\nسأرفق صورة المنتج بهذه المحادثة.' : ''}`)}>
+        أرسل صورة المنتج وطلبك واتساب</a>
+      {type === 'تغليف هدية' && <div className="notice">رسوم تغليف الهدية: {settings.giftWrapFee > 0 ? fmt(settings.giftWrapFee) : 'مجاني حاليًا'}.</div>}
+      {error && <p className="error">{error}</p>}
+      <div className="total"><span>رسوم الطلب الخاص</span><span>{fee > 0 ? fmt(fee) : 'مجاني'}</span></div>
+      <button className="btn" style={{ width: '100%' }} onClick={() => {
+        if (!details.trim() && !customName.trim() && type !== 'تغليف هدية') { setError('اكتب تفاصيل طلبك الخاص أو الاسم المخصص.'); return; }
+        onAdd(productId || 'custom-request', { giftWrap: type === 'تغليف هدية', customName, customNote: `${type}${details.trim() ? ': ' + details.trim() : ''}${photo ? ' — صورة مرفقة واتساب' : ''}` });
+      }}>ضيف الطلب الخاص للسلة</button>
+    </div>
+  </>;
+}
+
 function mapProduct(r: Record<string, unknown>): Product {
   return { id: String(r.id), name: String(r.name), category: String(r.category), price: Number(r.price),
     compareAt: r.compare_at ? Number(r.compare_at) : undefined, stock: Number(r.stock ?? 0),
@@ -215,9 +282,12 @@ function Sheet({ title, children, onClose }: { title: string; children: React.Re
   return <div className="overlay" onClick={onClose}><div className="sheet" onClick={(e) => e.stopPropagation()}>
     <button className="close" onClick={onClose} aria-label="إغلاق">✕</button><h2>{title}</h2>{children}</div></div>;
 }
-function ProductSheet({ p, onClose, onAdd, wa }: { p: Product; onClose: () => void; onAdd: () => void; wa: string }) {
+function ProductSheet({ p, settings, onClose, onAdd, wa }: { p: Product; settings: Settings; onClose: () => void; onAdd: (o: { giftWrap?: boolean; customName?: string; customNote?: string }) => void; wa: string }) {
   const imgs = p.images?.length ? p.images : [p.image];
   const [img, setImg] = useState(imgs[0]);
+  const [giftWrap, setGiftWrap] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customNote, setCustomNote] = useState('');
   return <Sheet title={p.category} onClose={onClose}>
     <img className="pimg" src={asset(img)} alt={p.name} />
     {imgs.length > 1 && <div className="thumbs">{imgs.map((i) => <img key={i} src={i} alt="" className={i === img ? 'on' : ''} onClick={() => setImg(i)} />)}</div>}
@@ -227,7 +297,7 @@ function ProductSheet({ p, onClose, onAdd, wa }: { p: Product; onClose: () => vo
       {p.compareAt && p.compareAt > p.price && <><span className="compare">{fmt(p.compareAt)}</span><span className="disc">خصم {discount(p)}%</span></>}</div>
     <p style={{ lineHeight: 1.9 }}>{p.description}</p>
     <div style={{ display: 'flex', gap: 10 }}>
-      <button className="btn" style={{ flex: 1 }} disabled={p.stock <= 0} onClick={onAdd}>أضف للسلة</button>
+      <button className="btn" style={{ flex: 1 }} disabled={p.stock <= 0} onClick={() => onAdd({ giftWrap, customName, customNote })}>أضف للسلة</button>
       <a className="wa-btn" href={wa} target="_blank" rel="noreferrer">اطلب واتساب</a>
     </div>
   </Sheet>;
@@ -239,6 +309,7 @@ function Checkout({ settings, total, items, onClose, onSubmit }: {
   const [form, setForm] = useState({ name: '', phone: '', governorate: 'دمشق', address: '', notes: '', payment: 'cod' as 'cod' | 'shamcash', proofRef: '' });
   const [proof, setProof] = useState<{ name: string; dataUrl: string } | null>(null);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [waConfirm, setWaConfirm] = useState(false); const [trap, setTrap] = useState('');
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   async function handleFile(file?: File) {
     if (!file) return;
@@ -249,7 +320,18 @@ function Checkout({ settings, total, items, onClose, onSubmit }: {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError('');
     const phone = form.phone.replace(/[\s-]/g, '');
+    if (trap) { setError('تعذر إرسال الطلب.'); return; }
     if (!/^09\d{8}$/.test(phone) && !/^\+?9639\d{8}$/.test(phone)) { setError('أدخل رقم هاتف سوري صحيح يبدأ بـ 09.'); return; }
+    const norm = phone.replace(/\D/g, '').replace(/^963/, '0');
+    const blocked = settings.blockedPhones.split(/[\n,;]/).map((x) => x.replace(/\D/g, '').replace(/^963/, '0')).filter(Boolean);
+    if (blocked.includes(norm)) { setError('تعذر قبول طلب بهذا الرقم، تواصل معنا واتساب.'); return; }
+    if (!waConfirm) { setError('أكّد أن الرقم يعمل على واتساب حتى نؤكد طلبك قبل الشحن.'); return; }
+    try {
+      const log = JSON.parse(localStorage.getItem('bagsho-order-log') ?? '[]') as { phone: string; at: number }[];
+      const recent = log.filter((x) => Date.now() - x.at < 86400000);
+      if (recent.filter((x) => x.phone === norm).length >= 3) { setError('وصلت للحد اليومي للطلبات بهذا الرقم، تواصل معنا واتساب لأي طلب إضافي.'); return; }
+      localStorage.setItem('bagsho-order-log', JSON.stringify([...recent, { phone: norm, at: Date.now() }]));
+    } catch { /* ignore */ }
     if (form.payment === 'shamcash' && !proof && !form.proofRef.trim()) { setError('ارفع صورة إثبات تحويل شام كاش أو أدخل رقم العملية.'); return; }
     setBusy(true);
     try {
@@ -276,7 +358,9 @@ function Checkout({ settings, total, items, onClose, onSubmit }: {
           </select></div>
         <div className="field"><label>العنوان بالتفصيل</label><input required value={form.address} onChange={(e) => set('address', e.target.value)} /></div>
       </div>
-      <div className="field"><label>ملاحظات (اختياري)</label><textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></div>
+      <input value={trap} onChange={(e) => setTrap(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', opacity: 0, height: 0, pointerEvents: 'none' }} />
+      <label className="switch"><input type="checkbox" checked={waConfirm} onChange={(e) => setWaConfirm(e.target.checked)} /> أؤكد أن هذا الرقم يعمل على واتساب لاستلام تأكيد الطلب قبل الشحن</label>
+      <div className="field" style={{ marginTop: 10 }}><label>ملاحظات (اختياري)</label><textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       <div className="field"><label>طريقة الدفع</label>
         <select value={form.payment} onChange={(e) => set('payment', e.target.value)}>
           <option value="cod">الدفع عند الاستلام</option>
@@ -374,7 +458,7 @@ function Admin({ products, orders, settings, onProducts, onOrders, onSettings, o
           </div>
           <p>{new Date(o.createdAt).toLocaleString('ar-SY')} — {o.governorate}، {o.address}<br />
             الهاتف: <span dir="ltr">{o.phone}</span>{o.notes ? ` — ملاحظات: ${o.notes}` : ''}</p>
-          <ul>{o.items.map((i, ix) => <li key={ix}>{i.name} × {i.qty} — {fmt(i.price * i.qty)}</li>)}</ul>
+          <ul>{o.items.map((i, ix) => <li key={ix}>{i.name} × {i.qty} — {fmt((i.price + (i.extra ?? 0)) * i.qty)}{i.options ? <><br /><span className="pill">{i.options}</span></> : null}</li>)}</ul>
           <p><strong>الإجمالي: {fmt(o.total)}</strong> — {o.paymentMethod === 'cod' ? 'الدفع عند الاستلام' : 'شام كاش'} — <span className="pill">{payAr[o.paymentStatus]}</span>
             {o.proofName ? ` — الإثبات: ${o.proofName}` : ''}</p>
           {o.proofDataUrl && <img src={o.proofDataUrl} alt="إثبات تحويل شام كاش" style={{ maxWidth: 280, borderRadius: 12 }} />}
@@ -439,14 +523,20 @@ function Admin({ products, orders, settings, onProducts, onOrders, onSettings, o
           <div className="field"><label>إنستغرام</label><input dir="ltr" value={localSettings.instagram} onChange={(e) => setLocalSettings({ ...localSettings, instagram: e.target.value })} /></div>
         </div>
         <div className="field"><label>حساب شام كاش لاستقبال التحويلات</label><input dir="ltr" value={localSettings.shamCashAccount} placeholder="رقم الحساب كما يظهر للزبون" onChange={(e) => setLocalSettings({ ...localSettings, shamCashAccount: e.target.value })} /></div>
+        <div className="field"><label>رسالة واتساب التعريفية</label><textarea rows={4} value={localSettings.whatsappIntro} onChange={(e) => setLocalSettings({ ...localSettings, whatsappIntro: e.target.value })} /></div>
         <div className="field"><label>شريط الإعلان العلوي</label><input value={localSettings.announcement} onChange={(e) => setLocalSettings({ ...localSettings, announcement: e.target.value })} /></div>
+        <div className="row2">
+          <div className="field"><label>رسوم تغليف الهدية (ل.س، 0 = مجاني)</label><input type="number" value={localSettings.giftWrapFee} onChange={(e) => setLocalSettings({ ...localSettings, giftWrapFee: Number(e.target.value) })} /></div>
+          <div className="field"><label>رسوم الاسم المخصص (ل.س، 0 = مجاني)</label><input type="number" value={localSettings.customNameFee} onChange={(e) => setLocalSettings({ ...localSettings, customNameFee: Number(e.target.value) })} /></div>
+        </div>
+        <div className="field"><label>أرقام محظورة من الطلب (رقم بكل سطر)</label><textarea rows={3} dir="ltr" value={localSettings.blockedPhones} placeholder="09xxxxxxxx" onChange={(e) => setLocalSettings({ ...localSettings, blockedPhones: e.target.value })} /></div>
         <label className="switch"><input type="checkbox" checked={localSettings.priceOverImage} onChange={(e) => setLocalSettings({ ...localSettings, priceOverImage: e.target.checked })} /> إظهار السعر فوق صورة المنتج</label>
         <div className="field" style={{ marginTop: 14 }}><label>صفحة من نحن</label><textarea rows={5} value={localSettings.about} onChange={(e) => setLocalSettings({ ...localSettings, about: e.target.value })} /></div>
         <div className="field"><label>سياسة الاسترجاع والتبديل</label><textarea rows={7} value={localSettings.returns} onChange={(e) => setLocalSettings({ ...localSettings, returns: e.target.value })} /></div>
         <button className="btn" onClick={async () => {
           onSettings(localSettings);
           const sb = getSupabase();
-          if (sb) await sb.from('settings').upsert({ id: 1, whatsapp: localSettings.whatsapp, instagram: localSettings.instagram, sham_cash_account: localSettings.shamCashAccount, announcement: localSettings.announcement, price_over_image: localSettings.priceOverImage, about: localSettings.about, returns_policy: localSettings.returns });
+          if (sb) await sb.from('settings').upsert({ id: 1, whatsapp: localSettings.whatsapp, instagram: localSettings.instagram, sham_cash_account: localSettings.shamCashAccount, announcement: localSettings.announcement, price_over_image: localSettings.priceOverImage, about: localSettings.about, returns_policy: localSettings.returns, gift_wrap_fee: localSettings.giftWrapFee, custom_name_fee: localSettings.customNameFee, blocked_phones: localSettings.blockedPhones, whatsapp_intro: localSettings.whatsappIntro });
           setMsg('حُفظت الإعدادات.');
         }}>حفظ الإعدادات</button>
         <p>تنبيه بريدي عند كل طلب جديد: فعّل Edge Function المرفقة (supabase/functions/notify-order) مع Resend المجاني كما في README. إشعارات المتصفح تعمل من زر «تفعيل إشعارات الطلبات» على جهازك.</p>
